@@ -32,7 +32,7 @@ or Retropex/electrs branch `mempool` for the esplora-style server.
 | Sighash | `SIGHASH_UNIFIED` (0x20) — `0x21`–`0x23` and `0xa1`–`0xa3` |
 | Chain tips | Skips the canonical lookup for stale blocks above the active tip, where `getblockhash` throws |
 | Mining pools | DATUM pools matched first and flagged from the pools list, rather than hardcoding a single pool name |
-| Prices | Fiat price derived as `BTC/<fiat> × BTCB2/BTC`, the cross rate taken from [NeoxEX](https://neoxa.exchange), held for up to six hours across a failed fetch |
+| Prices | Fiat price derived as `BTC/<fiat> × BTCB2/BTC`, the cross rate taken from [NeoxEX](https://neoxa.exchange), held for up to six hours across a failed fetch; backfilled history uses the cross rate of the same hour or day, and prices before the fork stay BTC prices |
 | Replay risk | Classified server-side from whether any input was minted by a post-fork coinbase, and from SIGHASH_UNIFIED signatures in standard scripts. Exposed as transaction flags, so clients need not re-derive it |
 
 ### Frontend
@@ -58,12 +58,13 @@ were not fetched, show no badge.
 
 ### Database migrations
 
-Three migrations run automatically on first start. Each checks the schema rather
+Four migrations run automatically on first start. Each checks the schema rather
 than trusting the version number, so they can be re-run safely:
 
 - **107** — widens `blocks.header` from `varchar(160)` to `varchar(500)`; the v2 header is 328 hex characters
 - **108** — adds `pools.datum`, so DATUM pools are data-driven
 - **109** — rewrites the difficulty of BLAKE2b blocks stored in the SHA256d unit, and copies it to `difficulty_adjustments`
+- **110** — mainnet only: deletes the prices saved since the fork, and pre-fork rows that were wrongly scaled by the cross rate, so the price updater refills them
 
 Dump your database before upgrading an existing instance.
 
@@ -113,8 +114,8 @@ Serve `frontend/dist/mempool/browser` with nginx and proxy `/api` to the backend
 
 ## Known limitations
 
-- **Historical prices are approximate.** NeoxEX exposes no candles endpoint, so past
-  BTC prices are scaled by the *current* cross rate. Live prices are exact.
+- **Post-fork price history has gaps.** It can only be rebuilt where both NeoxEX and the
+  fiat feeds have candles: daily from 1 September 2026, hourly for about the last month.
 - **Address pages depend on electrs.** They will fail against an unpatched server.
 
 ## Credits

@@ -10,6 +10,7 @@ import GeminiApi from './price-feeds/gemini-api';
 import KrakenApi from './price-feeds/kraken-api';
 import FreeCurrencyApi from './price-feeds/free-currency-api';
 import NeoxexApi from './price-feeds/neoxex-api';
+import { Common } from '../api/common';
 
 export interface PriceFeed {
   name: string;
@@ -354,8 +355,8 @@ class PriceUpdater {
       logger.debug(`Inserted ${insertedCount} MtGox USD weekly price history into db`, logger.tags.mining);
     }
 
-    // Insert Kraken weekly prices
-    await new KrakenApi().$insertHistoricalPrice();
+    // Insert Kraken weekly prices, which are BTC prices and so stop at the BLAKE2b fork
+    await new KrakenApi().$insertHistoricalPrice(this.getForkTime());
 
     // Insert missing recent hourly prices
     await this.$insertMissingRecentPrices('day');
@@ -394,15 +395,25 @@ class PriceUpdater {
     return this.xbtBtcRatio > 0 && age <= this.xbtBtcRatioMaxAgeSeconds;
   }
 
+  /**
+   * Time from which fiat prices are BTCB2 prices; earlier ones are BTC prices, as the chains share that history.
+   * Null on networks without the BLAKE2b fork.
+   */
+  private getForkTime(): number | null {
+    return config.MEMPOOL.NETWORK === 'mainnet' ? Common.BLAKE2B_FORK_TIMESTAMP : null;
+  }
+
   private async $insertMissingRecentPrices(type: 'hour' | 'day'): Promise<void> {
-    // Historical fiat prices are BTC prices and need the same cross rate applied,
-    // otherwise they are stored more than two orders of magnitude too high.
-    if (this.$ratioIsUsable() === false) {
-      await this.$updateRatio();
-    }
-    if (this.$ratioIsUsable() === false) {
-      logger.debug(`No recent ${this.ratioFeed.pair} ratio available, skipping historical price insertion`, logger.tags.mining);
-      return;
+    // Historical fiat prices are BTC prices. From the fork on they need the BTCB2/BTC rate of the same
+    // candle applied, otherwise they are stored more than two orders of magnitude too high
+    const forkTime = this.getForkTime();
+    let ratioHistory: { [time: number]: number } = {};
+    if (forkTime !== null) {
+      try {
+        ratioHistory = await this.ratioFeed.$fetchRatioHistory(type);
+      } catch (e) {
+        logger.err(`Cannot fetch ${type === 'day' ? 'dai' : 'hour'}ly ${this.ratioFeed.pair} history from ${this.ratioFeed.name}, only prices from before the fork will be inserted. Reason: ${e instanceof Error ? e.message : e}`, logger.tags.mining);
+      }
     }
 
     const existingPriceTimes = await PricesRepository.$getPricesTimes();
@@ -447,12 +458,19 @@ class PriceUpdater {
     // Average prices and insert everything into the db
     let totalInserted = 0;
     for (const time in grouped) {
+      let ratio = 1;
+      if (forkTime !== null && parseInt(time, 10) >= forkTime) {
+        ratio = ratioHistory[time] ?? -1;
+        if (!(ratio > 0)) {
+          continue; // Never save a BTC price past the fork
+        }
+      }
       const prices: ApiPrice = this.getEmptyPricesObj();
       for (const currency in grouped[time]) {
         if (grouped[time][currency].length === 0) {
           continue;
         }
-        prices[currency] = Math.round(getMedian(grouped[time][currency]) * this.xbtBtcRatio);
+        prices[currency] = Math.round(getMedian(grouped[time][currency]) * ratio);
       }
       await PricesRepository.$savePrices(parseInt(time, 10), prices);
       ++totalInserted;

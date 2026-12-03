@@ -446,6 +446,10 @@ export class Common {
     '': 921_000,
   };
   static MAX_DATACARRIER_BYTES = 83;
+
+  // Timestamp of mainnet block 961640, the first BLAKE2b block. From then on the fiat price is this chain's coin
+  // (BTCB2), not BTC. Fixed rather than read from the database, which may not have indexed that block
+  static BLAKE2B_FORK_TIMESTAMP = 1788070477;
   static isStandardOpReturn(bytes: number, outputs: number,height?: number): boolean {
     if (
       (height == null || (

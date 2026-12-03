@@ -7,7 +7,7 @@ import cpfpRepository from '../repositories/CpfpRepository';
 import { RowDataPacket } from 'mysql2';
 
 class DatabaseMigration {
-  private static currentVersion = 109;
+  private static currentVersion = 110;
   private queryTimeout = 3600_000;
   private statisticsAddedIndexed = false;
   private uniqueLogs: string[] = [];
@@ -1257,6 +1257,28 @@ class DatabaseMigration {
         WHERE ${isHeaderV2('blocks')}
       `);
       await this.updateToSchemaVersion(109);
+    }
+
+    if (databaseSchemaVersion < 110 && isBitcoin === true) {
+      if (config.MEMPOOL.NETWORK === 'mainnet') {
+        // Prices saved since the BLAKE2b fork are either BTC prices or, when backfilled, used the BTCB2/BTC rate of
+        // the moment for every past hour. Drop them; the price updater refills them from historical BTCB2/BTC rates
+        await this.$executeQuery(`DELETE FROM prices WHERE time >= FROM_UNIXTIME(${Common.BLAKE2B_FORK_TIMESTAMP})`);
+        // Backfilling also applied the rate to missing rows from before the fork, which are BTC prices. That put
+        // BTC at a few hundred dollars; it has not been below $10,000 since 2024, so such rows are unambiguous
+        await this.$executeQuery(`
+          DELETE FROM prices
+          WHERE time >= FROM_UNIXTIME(1704067200) AND time < FROM_UNIXTIME(${Common.BLAKE2B_FORK_TIMESTAMP})
+            AND USD > 0 AND USD < 10000
+        `);
+        // Unlink blocks from the deleted prices so they get linked to the refilled ones
+        await this.$executeQuery(`
+          DELETE blocks_prices FROM blocks_prices
+          LEFT JOIN prices ON prices.id = blocks_prices.price_id
+          WHERE prices.id IS NULL
+        `);
+      }
+      await this.updateToSchemaVersion(110);
     }
   }
 

@@ -16,6 +16,7 @@ class NeoxexApi {
   public name: string = 'NeoxEX';
   public url: string = 'https://neoxa.exchange/api/exchange/tickers';
   public pair: string = 'BTCB2_BTC';
+  public urlHist: string = 'https://neoxa.exchange/api/exchange/candles/BTCB2_BTC?interval={GRANULARITY}&limit=1000';
 
   /**
    * Fetch the BTCB2/BTC cross rate. Returns -1 when unavailable, so callers can
@@ -38,6 +39,27 @@ class NeoxexApi {
     }
 
     return ratio;
+  }
+
+  /**
+   * Fetch historical BTCB2/BTC closing rates, keyed by the candle's start time in seconds,
+   * which lines up with the hourly and daily candles of the fiat feeds.
+   *
+   * @asyncUnsafe
+   */
+  public async $fetchRatioHistory(type: 'hour' | 'day'): Promise<{ [time: number]: number }> {
+    const response = await query(this.urlHist.replace('{GRANULARITY}', type === 'hour' ? '1h' : '1d'));
+    const candles = response?.['success'] && Array.isArray(response['candles']) ? response['candles'] : [];
+
+    const history: { [time: number]: number } = {};
+    for (const candle of candles) {
+      const close = parseFloat(candle?.['close']);
+      if (Number.isFinite(close) && close > 0) {
+        history[candle['time']] = close;
+      }
+    }
+
+    return history;
   }
 }
 
