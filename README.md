@@ -76,8 +76,8 @@ Dump your database before upgrading an existing instance.
 "MEMPOOL": {
   "BLOCK_WEIGHT_UNITS": 800000,
   "AUTOMATIC_POOLS_UPDATE": true,
-  "POOLS_JSON_URL": "https://raw.githubusercontent.com/Retropex/mining-pools/master/pools-v2.json",
-  "POOLS_JSON_TREE_URL": "https://api.github.com/repos/Retropex/mining-pools/git/trees/master",
+  "POOLS_JSON_URL": "https://raw.githubusercontent.com/Horizon-btc/mining-pools/master/pools-v2.json",
+  "POOLS_JSON_TREE_URL": "https://api.github.com/repos/Horizon-btc/mining-pools/git/trees/master",
   "POOLS_UPDATE_DELAY": 3600
 }
 ```
@@ -92,7 +92,7 @@ Blocks are capped at 800,000 WU while RDTS is active. At the 4,000,000 default t
 projected blocks show the queue at a fifth of its length, and fees are estimated
 against blocks the chain cannot mine.
 
-The pools list is Retropex's, which carries the BLAKE2b miners; upstream's does not.
+The pools list is Horizon-btc's (formerly Retropex's), which carries the BLAKE2b miners; upstream's does not.
 It is refreshed hourly rather than weekly because the miner list still grows quickly.
 
 Note that the pools updater skips re-importing when the upstream file's SHA is
@@ -122,7 +122,7 @@ Serve `frontend/dist/mempool/browser` with nginx and proxy `/api` to the backend
 
 The chain-specific work is overwhelmingly from these two repositories, both AGPL-3.0:
 
-- **[Retropex/mempool](https://github.com/Retropex/mempool)** — Léo Haf: BLAKE2b
+- **[Horizon-btc/mempool](https://github.com/Horizon-btc/mempool)** (formerly Retropex/mempool) — Léo Haf: BLAKE2b
   header support, SIGHASH_UNIFIED, DATUM pool handling, the pools repository,
   hashrate units and pool-ranking changes
 - **[jasonsopko/mempool](https://github.com/jasonsopko/mempool)** (branch
