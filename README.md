@@ -31,8 +31,8 @@ or Retropex/electrs branch `mempool` for the esplora-style server.
 | Fee thresholds | Derived from `BLOCK_WEIGHT_UNITS` instead of the hardcoded 500,000/950,000 vsize, which pinned every tier to the minimum at 800,000 WU |
 | Sighash | `SIGHASH_UNIFIED` (0x20) — `0x21`–`0x23` and `0xa1`–`0xa3` |
 | Chain tips | Skips the canonical lookup for stale blocks above the active tip, where `getblockhash` throws |
-| Mining pools | DATUM pools matched first and flagged from the pools list, rather than hardcoding a single pool name |
-| Prices | Fiat price derived as `BTC/<fiat> × BTCB2/BTC`, the cross rate taken from [NeoxEX](https://neoxa.exchange), held for up to six hours across a failed fetch; backfilled history uses the cross rate of the same hour or day, and prices before the fork stay BTC prices |
+| Mining pools | DATUM pools matched first and flagged from the pools list, rather than hardcoding a single pool name. A block no pool matches shows the miner's own coinbase tag instead of Unknown; its statistics still count as unattributed |
+| Prices | Fiat price derived as `BTC/<fiat> × XBT/BTC`, the cross rate taken from [NonKYC](https://nonkyc.io), or [Neoxa](https://neoxa.exchange) where it traded more recently, and used while its last trade is under six hours old. Candles under 0.01 XBT of volume are dust and ignored. Backfilled history uses the cross rate of the same hour or day, and prices before the fork stay BTC prices |
 | Spam detection | BPUB files (data hidden as unproven keys in 1-of-n multisig witness scripts) raise the `fake_pubkey` flag, following Knots #470 and #525; from Horizon-btc/mempool |
 | Replay risk | Classified server-side from whether any input was minted by a post-fork coinbase, and from SIGHASH_UNIFIED signatures in standard scripts. Exposed as transaction flags, so clients need not re-derive it |
 
@@ -115,8 +115,8 @@ Serve `frontend/dist/mempool/browser` with nginx and proxy `/api` to the backend
 
 ## Known limitations
 
-- **Post-fork price history has gaps.** It can only be rebuilt where both NeoxEX and the
-  fiat feeds have candles: daily from 1 September 2026, hourly for about the last month.
+- **Post-fork price history has gaps.** It can only be rebuilt where an exchange and the
+  fiat feeds both have candles: daily from 1 September 2026, hourly for about the last month.
 - **Address pages depend on electrs.** They will fail against an unpatched server.
 
 ## Credits

@@ -9,7 +9,7 @@ import CoinbaseApi from './price-feeds/coinbase-api';
 import GeminiApi from './price-feeds/gemini-api';
 import KrakenApi from './price-feeds/kraken-api';
 import FreeCurrencyApi from './price-feeds/free-currency-api';
-import NeoxexApi from './price-feeds/neoxex-api';
+import XbtBtcRate from './price-feeds/xbt-btc-rate';
 import { Common } from '../api/common';
 
 export interface PriceFeed {
@@ -60,13 +60,14 @@ class PriceUpdater {
   private latestPrices: ApiPrice;
   private latestGoodPrices: ApiPrice;
   private currencyConversionFeed: ConversionFeed | undefined;
-  // BTCB2/BTC cross rate from NeoxEX; -1 while unknown
-  private ratioFeed: NeoxexApi = new NeoxexApi();
+  // XBT/BTC cross rate from NonKYC, or Neoxa as a fallback; -1 while unknown
+  private ratioFeed: XbtBtcRate = new XbtBtcRate();
   private xbtBtcRatio: number = -1;
-  private xbtBtcRatioTime: number = 0;
-  // A brief exchange outage should not stop price updates, but a stale rate is
-  // worse than none: the coin is priced two orders of magnitude below BTC, so a
-  // rate that has drifted produces visibly wrong fiat values.
+  private xbtBtcRatioTime: number = 0; // start of the hour the rate last traded in
+  // A quiet market should not stop price updates, but a stale rate is worse than
+  // none: the coin is priced two orders of magnitude below BTC, so a rate that has
+  // drifted produces visibly wrong fiat values. Age counts from the last trade, not
+  // the last fetch, as an exchange that stops trading keeps serving its last rate.
   private readonly xbtBtcRatioMaxAgeSeconds: number = 6 * 3600;
   private newCurrencies: string[] = ['BGN', 'BRL', 'CNY', 'CZK', 'DKK', 'HKD', 'HRK', 'HUF', 'IDR', 'ILS', 'INR', 'ISK', 'KRW', 'MXN', 'MYR', 'NOK', 'NZD', 'PHP', 'PLN', 'RON', 'RUB', 'SEK', 'SGD', 'THB', 'TRY', 'ZAR'];
   private lastTimeConversionsRatesFetched: number = 0;
@@ -247,7 +248,7 @@ class PriceUpdater {
     }
 
     // The fiat feeds price BTC, not this chain's coin. Convert via the
-    // BTCB2/BTC cross rate; without it we would publish BTC prices.
+    // XBT/BTC cross rate; without it we would publish BTC prices.
     await this.$updateRatio();
     if (this.$ratioIsUsable() === false) {
       logger.debug(`No recent ${this.ratioFeed.pair} ratio available, skipping this price update`, logger.tags.mining);
@@ -373,20 +374,20 @@ class PriceUpdater {
    * @asyncUnsafe
    */
   /**
-   * Refresh the BTCB2/BTC cross rate, keeping the previous value on failure.
+   * Refresh the XBT/BTC cross rate, keeping the previous value on failure.
    *
    * @asyncSafe
    */
   private async $updateRatio(): Promise<void> {
     try {
-      const ratio = await this.ratioFeed.$fetchRatio();
-      if (ratio > 0) {
-        this.xbtBtcRatio = ratio;
-        this.xbtBtcRatioTime = Math.round(new Date().getTime() / 1000);
-        logger.debug(`${this.ratioFeed.name} ${this.ratioFeed.pair} ratio: ${ratio}`, logger.tags.mining);
+      const latest = await this.ratioFeed.$fetchRatio();
+      if (latest && latest.time >= this.xbtBtcRatioTime) {
+        this.xbtBtcRatio = latest.ratio;
+        this.xbtBtcRatioTime = latest.time;
+        logger.debug(`${latest.source} ${this.ratioFeed.pair} ratio: ${latest.ratio}, traded at ${new Date(latest.time * 1000).toISOString()}`, logger.tags.mining);
       }
     } catch (e) {
-      logger.debug(`Could not fetch ${this.ratioFeed.pair} ratio at ${this.ratioFeed.name}, keeping the previous value. Reason: ${(e instanceof Error ? e.message : e)}`, logger.tags.mining);
+      logger.debug(`Could not fetch the ${this.ratioFeed.pair} ratio, keeping the previous value. Reason: ${(e instanceof Error ? e.message : e)}`, logger.tags.mining);
     }
   }
 
@@ -396,7 +397,7 @@ class PriceUpdater {
   }
 
   /**
-   * Time from which fiat prices are BTCB2 prices; earlier ones are BTC prices, as the chains share that history.
+   * Time from which fiat prices are XBT prices; earlier ones are BTC prices, as the chains share that history.
    * Null on networks without the BLAKE2b fork.
    */
   private getForkTime(): number | null {
@@ -404,7 +405,7 @@ class PriceUpdater {
   }
 
   private async $insertMissingRecentPrices(type: 'hour' | 'day'): Promise<void> {
-    // Historical fiat prices are BTC prices. From the fork on they need the BTCB2/BTC rate of the same
+    // Historical fiat prices are BTC prices. From the fork on they need the XBT/BTC rate of the same
     // candle applied, otherwise they are stored more than two orders of magnitude too high
     const forkTime = this.getForkTime();
     let ratioHistory: { [time: number]: number } = {};
@@ -412,7 +413,7 @@ class PriceUpdater {
       try {
         ratioHistory = await this.ratioFeed.$fetchRatioHistory(type);
       } catch (e) {
-        logger.err(`Cannot fetch ${type === 'day' ? 'dai' : 'hour'}ly ${this.ratioFeed.pair} history from ${this.ratioFeed.name}, only prices from before the fork will be inserted. Reason: ${e instanceof Error ? e.message : e}`, logger.tags.mining);
+        logger.err(`Cannot fetch ${type === 'day' ? 'dai' : 'hour'}ly ${this.ratioFeed.pair} history, only prices from before the fork will be inserted. Reason: ${e instanceof Error ? e.message : e}`, logger.tags.mining);
       }
     }
 
