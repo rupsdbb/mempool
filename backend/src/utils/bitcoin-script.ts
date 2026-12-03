@@ -623,33 +623,11 @@ export function countSignatures(stack: string[]): number {
 }
 
 /**
- * The miner's self-declared tag from a coinbase, for when no known pool matches.
+ * A phrase some miners on this chain put in their coinbase, B2Pool among them.
  *
- * Blocks are attributed by matching the coinbase against a curated list of pools.
- * That list is a canonicalisation aid: it maps the many tags and payout addresses
- * of one pool onto a single identity, and supplies an icon. It is not where the
- * identity comes from. The coinbase carries it, which is why parseDATUMTemplateCreator
- * above can read miner names straight out of one.
- *
- * On a chain whose miners are mostly solo and self-named, the curated list matches
- * nothing and every block reads "Unknown" while the coinbase plainly says who mined
- * it. Observed on BLAKE2b mainnet: Knots, PyBLOCK-LOTTO-BLAKE2b, PlebMiner,
- * ghost_of_nobody, Mustard Seed, MIISSBLUEE.
- *
- * `headline` is dropped when present. On a chain that requires a phrase in every
- * coinbase, that phrase is in every block and identifies nobody.
- *
- * Returns null when nothing readable is left, so the caller keeps saying Unknown
- * rather than showing punctuation.
+ * It is not required by consensus, and names nobody, so it is never taken for a tag.
  */
-/**
- * The phrase this chain's consensus requires in every coinbase.
- *
- * It is in every block by rule, so it identifies nobody and must not be mistaken
- * for a miner's tag. Named here rather than in config because it is a property of
- * the chain this fork follows, not a deployment choice.
- */
-export const CONSENSUS_COINBASE_HEADLINE = '8-30 NYPost Deride And Conquer';
+export const COINBASE_HEADLINE = '8-30 NYPost Deride And Conquer';
 
 /**
  * The name to show for a block: the matched pool, or failing that whatever the
@@ -667,9 +645,29 @@ export function displayMinerName(poolName: string, coinbaseRaw: string | undefin
   if (poolName !== 'Unknown' || !coinbaseRaw) {
     return poolName;
   }
-  return parseCoinbaseMinerTag(coinbaseRaw, CONSENSUS_COINBASE_HEADLINE) ?? poolName;
+  return parseCoinbaseMinerTag(coinbaseRaw, COINBASE_HEADLINE) ?? poolName;
 }
 
+/**
+ * The miner's self-declared tag from a coinbase, for when no known pool matches.
+ *
+ * Blocks are attributed by matching the coinbase against a curated list of pools.
+ * That list is a canonicalisation aid: it maps the many tags and payout addresses
+ * of one pool onto a single identity, and supplies an icon. It is not where the
+ * identity comes from. The coinbase carries it, which is why parseDATUMTemplateCreator
+ * above can read miner names straight out of one.
+ *
+ * On a chain whose miners are mostly solo and self-named, the curated list matches
+ * nothing and every block reads "Unknown" while the coinbase plainly says who mined
+ * it. Observed on BLAKE2b mainnet: Knots, PyBLOCK-LOTTO-BLAKE2b, PlebMiner,
+ * ghost_of_nobody, Mustard Seed, MIISSBLUEE.
+ *
+ * A field containing `headline` is skipped: it is shared by many miners and
+ * identifies none of them.
+ *
+ * Returns null when nothing readable is left, so the caller keeps saying Unknown
+ * rather than showing punctuation.
+ */
 export function parseCoinbaseMinerTag(coinbaseRaw: string, headline?: string): string | null {
   if (!coinbaseRaw || coinbaseRaw.length < 4) {
     return null;
@@ -679,25 +677,40 @@ export function parseCoinbaseMinerTag(coinbaseRaw: string, headline?: string): s
     bytes.push(parseInt(coinbaseRaw.slice(c, c + 2), 16));
   }
 
-  // Skip the BIP34 height push, exactly as parseDATUMTemplateCreator does.
-  let tagLengthByte = 1 + bytes[0];
-  if (tagLengthByte >= bytes.length) {
-    return null;
+  // Read the pushes that follow the BIP34 height push.
+  const pushes: number[][] = [];
+  for (let pc = 1 + bytes[0]; pc < bytes.length;) {
+    const opcode = bytes[pc++];
+    let size = 0;
+    if (opcode < 0x4c) {
+      size = opcode;
+    } else if (opcode === 0x4c) {
+      size = bytes[pc++];
+    } else if (opcode === 0x4d) {
+      size = bytes[pc] + bytes[pc + 1] * 256;
+      pc += 2;
+    } else {
+      continue; // not a push
+    }
+    pushes.push(bytes.slice(pc, pc + size));
+    pc += size;
   }
-  let tagsLength = bytes[tagLengthByte];
-  if (tagsLength === 0x4c) {
-    tagLengthByte += 1;
-    tagsLength = bytes[tagLengthByte];
-  }
-  const tagStart = tagLengthByte + 1;
-  const tagString = String.fromCharCode(...bytes.slice(tagStart, tagStart + tagsLength));
 
-  // The push often holds more than one field, separated by a non-printable byte.
-  // Split on any run of them and consider each field on its own.
-  const candidates = tagString
-    .split(/[\x00-\x1f\x7f]+/)
-    .map((field) => field.trim())
-    .filter((field) => field.length > 0);
+  // The tag is usually the first push, often holding more than one field separated
+  // by a non-printable byte, and sometimes binary extranonce data too. Split it on
+  // any run of bytes outside printable ASCII, so stray high bytes never pass for
+  // letters. Some pools leave that push empty and put their tag in a later one
+  // (B2Pool: /mined on B2Pool.io/), so later pushes count too, but only when they
+  // are wholly printable, as random extranonce bytes often hold a printable pair.
+  const isPrintable = (b: number): boolean => b >= 0x20 && b <= 0x7e;
+  const candidates: string[] = [];
+  pushes.forEach((push, i) => {
+    if (i === 0) {
+      candidates.push(...String.fromCharCode(...push).split(/[^\x20-\x7e]+/));
+    } else if (push.length >= 3 && push.every(isPrintable)) {
+      candidates.push(String.fromCharCode(...push));
+    }
+  });
 
   const normalizedHeadline = headline ? headline.trim().toLowerCase() : null;
   for (const field of candidates) {
