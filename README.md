@@ -26,7 +26,7 @@ or Retropex/electrs branch `mempool` for the esplora-style server.
 
 | Area | Change |
 |---|---|
-| Block header | Parses the 164-byte v2 header — `nonce2`, `nonce3`, `extranonce`, `h1Flags`, `xorKey`, `xorKeyMaskClearBits`. Offsets verified against Knots `src/policy/../primitives/block.h` |
+| Block header | Parses the 164-byte v2 header — `nonce2`, `nonce3`, `extranonce`, `h1Flags`, `xorKey`, `xorKeyMaskClearBits`. Offsets verified against Knots `src/primitives/block.h` |
 | Difficulty | Derived from `bits`, mirroring Knots' `GetBlockProof()`, so every BLAKE2b block stores expected-hash counts whatever the node version or code path. Falls back to `difficulty_blake2b` when a node omits `difficulty` (Knots #420 removed `getdifficulty`) |
 | Fee thresholds | Derived from `BLOCK_WEIGHT_UNITS` instead of the hardcoded 500,000/950,000 vsize, which pinned every tier to the minimum at 800,000 WU |
 | Sighash | `SIGHASH_UNIFIED` (0x20) — `0x21`–`0x23` and `0xa1`–`0xa3` |
@@ -57,13 +57,27 @@ P2SH-P2WPKH, taproot key path, and multisig with exactly m signatures, where it 
 certain to be checked. Transactions confirmed before the fork, and those whose inputs
 were not fetched, show no badge.
 
+### Upstream fixes
+
+Bug fixes from upstream mempool after v3.3.1, cherry-picked unchanged:
+
+| PR | Fix |
+|---|---|
+| [#6823](https://github.com/mempool/mempool/pull/6823) | RBF cache events kept in memory for good when Redis is disabled |
+| [#6910](https://github.com/mempool/mempool/pull/6910) | Memory leak in dry-run block audits |
+| [#6903](https://github.com/mempool/mempool/pull/6903) | Disk cache leaving some mempool transactions out when saving |
+| [#6929](https://github.com/mempool/mempool/pull/6929) | Wrong CPFP fee rate for parents of CPFP children |
+| [#6902](https://github.com/mempool/mempool/pull/6902) | `$getBlockStats` sorting a block's transactions in place |
+| [#6888](https://github.com/mempool/mempool/pull/6888) | Block summaries not reindexed after database errors |
+| [#6769](https://github.com/mempool/mempool/pull/6769) | False stale-block banner on blocks opened by height |
+| [#6810](https://github.com/mempool/mempool/pull/6810) | Mainnet standardness rules never matched, so nonstandard flags were wrong |
+
 ### Database migrations
 
-Four migrations run automatically on first start. Each checks the schema rather
-than trusting the version number, so they can be re-run safely:
+Four migrations run automatically on first start, once each:
 
 - **107** — widens `blocks.header` from `varchar(160)` to `varchar(500)`; the v2 header is 328 hex characters
-- **108** — adds `pools.datum`, so DATUM pools are data-driven
+- **108** — adds `pools.datum`, so DATUM pools are data-driven; checks for the column first, so it is safe on a database that already has it
 - **109** — rewrites the difficulty of BLAKE2b blocks stored in the SHA256d unit, and copies it to `difficulty_adjustments`
 - **110** — mainnet only: deletes the prices saved since the fork, and pre-fork rows that were wrongly scaled by the cross rate, so the price updater refills them
 
@@ -121,14 +135,20 @@ Serve `frontend/dist/mempool/browser` with nginx and proxy `/api` to the backend
 
 ## Credits
 
-The chain-specific work is overwhelmingly from these two repositories, both AGPL-3.0:
+The chain-specific work is overwhelmingly from these repositories, all AGPL-3.0:
 
 - **[Horizon-btc/mempool](https://github.com/Horizon-btc/mempool)** (formerly Retropex/mempool) — Léo Haf: BLAKE2b
   header support, SIGHASH_UNIFIED, DATUM pool handling, the pools repository,
-  hashrate units and pool-ranking changes
+  hashrate units and pool-ranking changes; Horizon: BPUB spam detection
 - **[jasonsopko/mempool](https://github.com/jasonsopko/mempool)** (branch
   `knots-blake2b`) — Jason Sopko: the chain-tips fix, fee thresholds scaled by block
   weight, and `difficulty_blake2b` support
+- **[paulscode/mempool-pruned](https://github.com/paulscode/mempool-pruned)** — Paul Lamb:
+  coinbase tags for blocks no pool matches, and the dust-candle guard on exchange rates
+- **[Kilombino/mempool-bip110](https://github.com/Kilombino/mempool-bip110)** — the
+  move from Neoxa to NonKYC for the XBT/BTC rate, implemented independently here
+
+The upstream fixes listed above are by their authors in [mempool/mempool](https://github.com/mempool/mempool).
 
 This repository backports their commits onto the v3.3.1 release, with local changes
 to presentation and price handling. It is not affiliated with either project, nor
