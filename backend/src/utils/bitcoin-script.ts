@@ -1,0 +1,754 @@
+const opcodes = {
+  OP_FALSE: 0,
+  OP_0: 0,
+  OP_PUSHDATA1: 76,
+  OP_PUSHDATA2: 77,
+  OP_PUSHDATA4: 78,
+  OP_1NEGATE: 79,
+  OP_PUSHNUM_NEG1: 79,
+  OP_RESERVED: 80,
+  OP_TRUE: 81,
+  OP_1: 81,
+  OP_2: 82,
+  OP_3: 83,
+  OP_4: 84,
+  OP_5: 85,
+  OP_6: 86,
+  OP_7: 87,
+  OP_8: 88,
+  OP_9: 89,
+  OP_10: 90,
+  OP_11: 91,
+  OP_12: 92,
+  OP_13: 93,
+  OP_14: 94,
+  OP_15: 95,
+  OP_16: 96,
+  OP_PUSHNUM_1: 81,
+  OP_PUSHNUM_2: 82,
+  OP_PUSHNUM_3: 83,
+  OP_PUSHNUM_4: 84,
+  OP_PUSHNUM_5: 85,
+  OP_PUSHNUM_6: 86,
+  OP_PUSHNUM_7: 87,
+  OP_PUSHNUM_8: 88,
+  OP_PUSHNUM_9: 89,
+  OP_PUSHNUM_10: 90,
+  OP_PUSHNUM_11: 91,
+  OP_PUSHNUM_12: 92,
+  OP_PUSHNUM_13: 93,
+  OP_PUSHNUM_14: 94,
+  OP_PUSHNUM_15: 95,
+  OP_PUSHNUM_16: 96,
+  OP_NOP: 97,
+  OP_VER: 98,
+  OP_IF: 99,
+  OP_NOTIF: 100,
+  OP_VERIF: 101,
+  OP_VERNOTIF: 102,
+  OP_ELSE: 103,
+  OP_ENDIF: 104,
+  OP_VERIFY: 105,
+  OP_RETURN: 106,
+  OP_TOALTSTACK: 107,
+  OP_FROMALTSTACK: 108,
+  OP_2DROP: 109,
+  OP_2DUP: 110,
+  OP_3DUP: 111,
+  OP_2OVER: 112,
+  OP_2ROT: 113,
+  OP_2SWAP: 114,
+  OP_IFDUP: 115,
+  OP_DEPTH: 116,
+  OP_DROP: 117,
+  OP_DUP: 118,
+  OP_NIP: 119,
+  OP_OVER: 120,
+  OP_PICK: 121,
+  OP_ROLL: 122,
+  OP_ROT: 123,
+  OP_SWAP: 124,
+  OP_TUCK: 125,
+  OP_CAT: 126,
+  OP_SUBSTR: 127,
+  OP_LEFT: 128,
+  OP_RIGHT: 129,
+  OP_SIZE: 130,
+  OP_INVERT: 131,
+  OP_AND: 132,
+  OP_OR: 133,
+  OP_XOR: 134,
+  OP_EQUAL: 135,
+  OP_EQUALVERIFY: 136,
+  OP_RESERVED1: 137,
+  OP_RESERVED2: 138,
+  OP_1ADD: 139,
+  OP_1SUB: 140,
+  OP_2MUL: 141,
+  OP_2DIV: 142,
+  OP_NEGATE: 143,
+  OP_ABS: 144,
+  OP_NOT: 145,
+  OP_0NOTEQUAL: 146,
+  OP_ADD: 147,
+  OP_SUB: 148,
+  OP_MUL: 149,
+  OP_DIV: 150,
+  OP_MOD: 151,
+  OP_LSHIFT: 152,
+  OP_RSHIFT: 153,
+  OP_BOOLAND: 154,
+  OP_BOOLOR: 155,
+  OP_NUMEQUAL: 156,
+  OP_NUMEQUALVERIFY: 157,
+  OP_NUMNOTEQUAL: 158,
+  OP_LESSTHAN: 159,
+  OP_GREATERTHAN: 160,
+  OP_LESSTHANOREQUAL: 161,
+  OP_GREATERTHANOREQUAL: 162,
+  OP_MIN: 163,
+  OP_MAX: 164,
+  OP_WITHIN: 165,
+  OP_RIPEMD160: 166,
+  OP_SHA1: 167,
+  OP_SHA256: 168,
+  OP_HASH160: 169,
+  OP_HASH256: 170,
+  OP_CODESEPARATOR: 171,
+  OP_CHECKSIG: 172,
+  OP_CHECKSIGVERIFY: 173,
+  OP_CHECKMULTISIG: 174,
+  OP_CHECKMULTISIGVERIFY: 175,
+  OP_NOP1: 176,
+  OP_NOP2: 177,
+  OP_CHECKLOCKTIMEVERIFY: 177,
+  OP_CLTV: 177,
+  OP_NOP3: 178,
+  OP_CHECKSEQUENCEVERIFY: 178,
+  OP_CSV: 178,
+  OP_NOP4: 179,
+  OP_NOP5: 180,
+  OP_NOP6: 181,
+  OP_NOP7: 182,
+  OP_NOP8: 183,
+  OP_NOP9: 184,
+  OP_NOP10: 185,
+  OP_CHECKSIGADD: 186,
+  OP_PUBKEYHASH: 253,
+  OP_PUBKEY: 254,
+  OP_INVALIDOPCODE: 255,
+};
+// add unused opcodes
+for (let i = 187; i <= 255; i++) {
+  opcodes[`OP_RETURN_${i}`] = i;
+}
+
+export { opcodes };
+
+/** extracts m and n from a multisig script (asm), returns nothing if it is not a multisig script */
+export function parseMultisigScript(script: string): void | { m: number, n: number } {
+  if (!script?.length) {
+    return;
+  }
+  const ops = script.split(' ');
+  if (ops.length < 3 || ops.pop() !== 'OP_CHECKMULTISIG') {
+    return;
+  }
+  const opN = ops.pop();
+  if (!opN) {
+    return;
+  }
+  if (opN !== 'OP_0' && !opN.startsWith('OP_PUSHNUM_')) {
+    return;
+  }
+  const n = parseInt(opN.match(/[0-9]+/)?.[0] || '', 10);
+  if (ops.length < n * 2 + 1) {
+    return;
+  }
+  // pop n public keys
+  for (let i = 0; i < n; i++) {
+    if (!/^0((2|3)\w{64}|4\w{128})$/.test(ops.pop() || '')) {
+      return;
+    }
+    if (!/^OP_PUSHBYTES_(33|65)$/.test(ops.pop() || '')) {
+      return;
+    }
+  }
+  const opM = ops.pop();
+  if (!opM) {
+    return;
+  }
+  if (opM !== 'OP_0' && !opM.startsWith('OP_PUSHNUM_')) {
+    return;
+  }
+  const m = parseInt(opM.match(/[0-9]+/)?.[0] || '', 10);
+
+  if (ops.length) {
+    return;
+  }
+
+  return { m, n };
+}
+
+export function getVarIntLength(n: number): number {
+  if (n < 0xfd) {
+    return 1;
+  } else if (n <= 0xffff) {
+    return 3;
+  } else if (n <= 0xffffffff) {
+    return 5;
+  } else {
+    return 9;
+  }
+}
+
+// unproven pubkeys a script may carry before the rest count as data (Bitcoin Knots policy)
+const MAX_UNPROVEN_PUBKEYS = 10;
+const MAX_PUBKEYS_PER_MULTISIG = 20;
+const COMPRESSED_PUBKEY_SIZE = 33;
+
+/**
+ * Bytes a script (hex) carries in pubkeys that no signature can prove, ported from Bitcoin Knots.
+ *
+ * A key in an m-of-n that nothing signs for authorizes nothing, so what it holds is payload rather
+ * than a spending condition. Ordinary multisig carries a couple of such keys, hence the tolerance.
+ * BPUB publishes files in such keys too, but as 1-of-n witness scripts with n as small as 2, so a
+ * single BPUB script usually stays within the tolerance; hasBpubAnchors detects those per transaction.
+ *
+ * A check proves only the key written directly in front of it, and only when that check runs and its
+ * result is kept. Bare OP_CHECKSIGs, checks whose result is dropped, and checks in a branch that
+ * cannot run are the decoy from Bitcoin Knots #470: they make the data keys of a following multisig
+ * look proven without a signature ever being verified against them. The same key bytes proven once
+ * are proven wherever else they occur.
+ *
+ * @param stack the items that carry the spend's signatures, with the script last: the witness,
+ *              or the scriptSig pushes of a P2SH spend
+ */
+export function unprovenPubkeyBytes(script: string, stack?: string[]): number {
+  // a script needs more than MAX_UNPROVEN_PUBKEYS pubkey pushes before anything counts
+  if (!script || script.length < (MAX_UNPROVEN_PUBKEYS + 1) * (COMPRESSED_PUBKEY_SIZE + 1) * 2) {
+    return 0;
+  }
+  const size = script.length / 2;
+  const byteAt = (i: number): number => parseInt(script.slice(i * 2, i * 2 + 2), 16);
+
+  // every pubkey push, in order, so a key proven once covers every copy of the same bytes
+  const occurrences: string[] = [];
+  // keys a live check names, in the order the checks appear
+  const provenChecks: string[] = [];
+  let multisigCredit = 0;
+  // the current run of adjacent pubkey pushes and the count that opened it, since only
+  // a well-formed <m> <pubkey>*n <n> OP_CHECKMULTISIG credits m
+  let runKeys = 0;
+  let runOpenedBy = -1;
+  // well-formed <m> <pubkey>*n <n> that end a branch, credited when OP_CHECKMULTISIG follows the
+  // conditional (unlike Knots, which charges federation scripts whose branches share one
+  // OP_CHECKMULTISIG, such as Liquid's former peg-out script)
+  let branchCredit = 0;
+  // keys in the current push run, which are dropped data rather than pubkeys if a drop balances it
+  let pushRunKeys = 0;
+  let insideNoop = 0;
+  let lastOpcode = opcodes.OP_INVALIDOPCODE;
+  let lastCount = -1;
+  let lastIsPush = false;
+  let lastWasKey = false;
+  let lastKeyHex = '';
+
+  // which conditional arms can run. A known-false arm is where a decoy hides its OP_CHECKSIGs;
+  // an unknown condition credits both arms, which is what the static count did.
+  const frames: { thenLive: boolean | null, inElse: boolean, opaque: boolean }[] = [];
+  const regionIsDead = (): boolean => frames.some(frame => frame.opaque
+    || (frame.thenLive === false && !frame.inElse)
+    || (frame.thenLive === true && frame.inElse));
+  // abstract stack, enough to evaluate the constant guards of a decoy (OP_1 OP_NOTIF,
+  // OP_DEPTH OP_0NOTEQUAL OP_NOTIF, OP_IF of an empty witness item). null is an unknown value.
+  type Item = { truth: boolean | null };
+  let lost = false;
+  let items: Item[] = [];
+  if (stack && stack[stack.length - 1] === script) {
+    items = stack.slice(0, -1).map(item => ({ truth: item.length > 0 }));
+  } else if (stack) {
+    lost = true;
+  }
+  const pushItem = (truth: boolean | null): void => {
+    if (truth === null) {
+      lost = true;
+      items = [];
+      return;
+    }
+    if (lost) {
+      items = [{ truth: null }, { truth }];
+      lost = false;
+      return;
+    }
+    items.push({ truth });
+  };
+  const popItem = (): Item => {
+    if (lost || !items.length) {
+      lost = true;
+      items = [];
+      return { truth: null };
+    }
+    const top = items.pop();
+    if (!top || top.truth === null) {
+      lost = true;
+      items = [];
+      return { truth: null };
+    }
+    return top;
+  };
+
+  for (let pc = 0; pc < size;) {
+    const opcode = byteAt(pc++);
+    let pushSize = 0;
+    // the m or n of an m-of-n, which above 16 is a minimal one byte push rather than an OP_N
+    let count = -1;
+    if (opcode <= opcodes.OP_PUSHDATA4) {
+      if (opcode < opcodes.OP_PUSHDATA1) {
+        pushSize = opcode;
+      } else {
+        const width = opcode === opcodes.OP_PUSHDATA1 ? 1 : (opcode === opcodes.OP_PUSHDATA2 ? 2 : 4);
+        if (pc + width > size) {
+          return 0;
+        }
+        for (let i = width - 1; i >= 0; i--) {
+          pushSize = pushSize * 256 + byteAt(pc + i);
+        }
+        pc += width;
+      }
+      if (pc + pushSize > size) {
+        // unparsable scripts are all data anyway
+        return 0;
+      }
+      if (opcode === 1 && byteAt(pc) > 16 && byteAt(pc) <= MAX_PUBKEYS_PER_MULTISIG) {
+        count = byteAt(pc);
+      }
+      pc += pushSize;
+    } else if (opcode >= opcodes.OP_1 && opcode <= opcodes.OP_16) {
+      count = opcode - opcodes.OP_1 + 1;
+    }
+
+    const dead = insideNoop > 0 || regionIsDead();
+    const keyHex = (opcode <= opcodes.OP_PUSHDATA4 && (pushSize === COMPRESSED_PUBKEY_SIZE || pushSize === 65))
+      ? script.slice((pc - pushSize) * 2, pc * 2)
+      : '';
+
+    if (insideNoop) {
+      // OP_FALSE OP_IF envelopes are inscriptions, not pubkeys
+      if (opcode === opcodes.OP_IF || opcode === opcodes.OP_NOTIF) {
+        insideNoop++;
+      } else if (opcode === opcodes.OP_ENDIF) {
+        insideNoop--;
+      }
+    } else if (opcode === opcodes.OP_IF && lastOpcode === opcodes.OP_FALSE) {
+      insideNoop = 1;
+    } else if (keyHex) {
+      if (!runKeys) {
+        runOpenedBy = lastCount;
+      }
+      runKeys++;
+      pushRunKeys++;
+      occurrences.push(keyHex);
+    } else if (!dead && (opcode === opcodes.OP_DROP || opcode === opcodes.OP_2DROP) && lastIsPush) {
+      // a drop that runs spends the pushes as data, which is counted on its own. One that never
+      // runs leaves the pushes in the script, so they stay keys.
+      for (let i = 0; i < pushRunKeys; i++) {
+        occurrences.pop();
+      }
+      runKeys = 0;
+    } else if (opcode === opcodes.OP_CHECKSIG || opcode === opcodes.OP_CHECKSIGVERIFY) {
+      // a dropped result cannot fail the script, so an empty signature satisfies it and proves nothing
+      const next = pc < size ? byteAt(pc) : -1;
+      const discarded = opcode === opcodes.OP_CHECKSIG && (next === opcodes.OP_DROP || next === opcodes.OP_2DROP);
+      if (!dead && lastWasKey && !discarded) {
+        provenChecks.push(lastKeyHex);
+      }
+      runKeys = 0;
+    } else if (opcode === opcodes.OP_CHECKMULTISIG || opcode === opcodes.OP_CHECKMULTISIGVERIFY) {
+      // padding or reordering the keys forfeits the credit. A check in code that does not run
+      // verifies nothing, so a multisig there credits no keys either.
+      if (!dead && runOpenedBy > 0 && lastCount > 0 && lastCount === runKeys) {
+        multisigCredit += runOpenedBy;
+      } else if (!dead && lastOpcode === opcodes.OP_ENDIF) {
+        multisigCredit += branchCredit;
+      }
+      branchCredit = 0;
+      runKeys = 0;
+    } else if ((opcode === opcodes.OP_ELSE || opcode === opcodes.OP_ENDIF) && !dead && runOpenedBy > 0 && lastCount > 0 && lastCount === runKeys) {
+      branchCredit += runOpenedBy;
+      runKeys = 0;
+    } else if (count < 0) {
+      // a key count sits on both ends of a multisig, so only other opcodes break the run
+      runKeys = 0;
+    }
+
+    // the condition is consumed by the opcode itself, which is why a dead arm does not touch the stack
+    if (opcode === opcodes.OP_IF || opcode === opcodes.OP_NOTIF) {
+      let thenLive: boolean | null = null;
+      if (!dead) {
+        const condition = popItem();
+        thenLive = condition.truth === null ? null : (opcode === opcodes.OP_NOTIF ? !condition.truth : condition.truth);
+      }
+      frames.push({ thenLive, inElse: false, opaque: dead });
+    } else if (opcode === opcodes.OP_ELSE) {
+      const frame = frames[frames.length - 1];
+      if (frame && !frame.opaque) {
+        frame.inElse = true;
+      }
+    } else if (opcode === opcodes.OP_ENDIF) {
+      frames.pop();
+    } else if (!dead) {
+      if (opcode <= opcodes.OP_PUSHDATA4) {
+        pushItem(pushSize > 0);
+      } else if (opcode === opcodes.OP_1NEGATE || (opcode >= opcodes.OP_1 && opcode <= opcodes.OP_16)) {
+        pushItem(true);
+      } else if (opcode === opcodes.OP_DEPTH) {
+        pushItem(!lost && items.every(item => item.truth !== null) ? items.length > 0 : null);
+      } else if (opcode === opcodes.OP_0NOTEQUAL) {
+        const top = popItem();
+        pushItem(top.truth);
+      } else if (opcode === opcodes.OP_NOT) {
+        const top = popItem();
+        pushItem(top.truth === null ? null : !top.truth);
+      } else if (opcode === opcodes.OP_DROP) {
+        popItem();
+      } else if (opcode === opcodes.OP_2DROP) {
+        popItem();
+        popItem();
+      } else if (opcode === opcodes.OP_DUP) {
+        const top = popItem();
+        pushItem(top.truth);
+        pushItem(top.truth);
+      } else if (opcode === opcodes.OP_2DUP) {
+        const b = popItem();
+        const a = popItem();
+        pushItem(a.truth);
+        pushItem(b.truth);
+        pushItem(a.truth);
+        pushItem(b.truth);
+      } else if (opcode === opcodes.OP_SWAP) {
+        const b = popItem();
+        const a = popItem();
+        pushItem(b.truth);
+        pushItem(a.truth);
+      } else if (opcode === opcodes.OP_CHECKSIG) {
+        popItem();
+        popItem();
+        pushItem(null);
+      } else if (opcode === opcodes.OP_CHECKSIGVERIFY) {
+        popItem();
+        popItem();
+      } else if (opcode !== opcodes.OP_NOP && opcode !== opcodes.OP_CHECKLOCKTIMEVERIFY && opcode !== opcodes.OP_CHECKSEQUENCEVERIFY) {
+        lost = true;
+        items = [];
+      }
+    }
+
+    const isPush = opcode <= opcodes.OP_16 && opcode !== opcodes.OP_RESERVED;
+    if (!isPush) {
+      pushRunKeys = 0;
+    }
+    lastWasKey = !!keyHex && !dead;
+    if (lastWasKey) {
+      lastKeyHex = keyHex;
+    }
+    lastOpcode = opcode;
+    lastCount = count;
+    lastIsPush = isPush;
+  }
+
+  // one signature proves one key. Further copies of those bytes carry no new payload, and the
+  // threshold of a multisig covers that many of the keys no check named. Checks a decoy added
+  // on top of the real signatures never reach here, so they cannot spend this budget.
+  let budget = stack ? countSignatures(stack) : Number.POSITIVE_INFINITY;
+  const proven = new Set<string>();
+  for (const key of provenChecks) {
+    if (budget <= 0) {
+      break;
+    }
+    budget--;
+    proven.add(key);
+  }
+  let rest = 0;
+  for (const key of occurrences) {
+    if (!proven.has(key)) {
+      rest++;
+    }
+  }
+  const unproven = Math.max(0, rest - Math.min(multisigCredit, budget));
+  // an uncompressed key carries no more payload than a compressed one, since only x is free
+  return Math.max(0, unproven - MAX_UNPROVEN_PUBKEYS) * COMPRESSED_PUBKEY_SIZE;
+}
+
+// Bitcoin Knots #525 checks the first ten bytes of the reconstructed BPUB stream.
+const BPUB_HEADER_PREFIX_SIZE = 10;
+const BPUB_MAX_STREAM_SIZE = 4_000_000;
+
+type BpubMultisig = {
+  controlKey: string;
+  head: string;
+  compressedKeys: boolean;
+  wideKeys: number;
+};
+
+/** Finds 1-of-n multisigs at opcode boundaries, in script order. */
+function* bpubMultisigs(script: string): Generator<BpubMultisig> {
+  if (!script || script.length % 2 || !/^[0-9a-f]+$/i.test(script)) {
+    return;
+  }
+  script = script.toLowerCase();
+  const size = script.length / 2;
+  const byteAt = (i: number): number => parseInt(script.slice(i * 2, i * 2 + 2), 16);
+  let start = -1;
+  let keys = 0;
+  let head = '';
+  let controlKey = '';
+  let compressedKeys = true;
+  let directPushes = true;
+
+  for (let pc = 0; pc < size;) {
+    const opcode = byteAt(pc++);
+    if (opcode > opcodes.OP_0 && opcode <= opcodes.OP_PUSHDATA4) {
+      let pushSize = opcode;
+      if (opcode >= opcodes.OP_PUSHDATA1) {
+        const width = 1 << (opcode - opcodes.OP_PUSHDATA1);
+        if (pc + width > size) {
+          return;
+        }
+        pushSize = 0;
+        for (let i = width - 1; i >= 0; i--) {
+          pushSize = pushSize * 256 + byteAt(pc + i);
+        }
+        pc += width;
+      }
+      if (pc + pushSize > size) {
+        return;
+      }
+      if (start >= 0) {
+        // The last push is the control key. Only earlier pushes contribute to the header.
+        if (head.length < BPUB_HEADER_PREFIX_SIZE * 2 && controlKey.length > 4) {
+          head += controlKey.slice(2, Math.min(controlKey.length - 2, 2 + BPUB_HEADER_PREFIX_SIZE * 2 - head.length));
+        }
+        controlKey = script.slice(pc * 2, (pc + pushSize) * 2);
+        compressedKeys = compressedKeys && pushSize === COMPRESSED_PUBKEY_SIZE;
+        directPushes = directPushes && opcode === COMPRESSED_PUBKEY_SIZE;
+        keys++;
+      }
+      pc += pushSize;
+      continue;
+    }
+
+    if (start >= 0 && keys >= 2 && opcode === opcodes.OP_RESERVED + keys && pc < size) {
+      const check = byteAt(pc);
+      if (check === opcodes.OP_CHECKMULTISIG || check === opcodes.OP_CHECKMULTISIGVERIFY) {
+        const compressed = compressedKeys && keys <= 16;
+        // The existing key-count heuristic only applies to standalone canonical multisigs.
+        const wideKeys = compressed && directPushes && keys >= 3 && start === 0
+          && check === opcodes.OP_CHECKMULTISIG && pc + 1 === size ? keys - 1 : 0;
+        yield { controlKey, head, compressedKeys: compressed, wideKeys };
+      }
+    }
+
+    start = opcode === opcodes.OP_1 ? pc - 1 : -1;
+    keys = 0;
+    head = '';
+    controlKey = '';
+    compressedKeys = true;
+    directPushes = true;
+  }
+}
+
+function isBpubHeader(head: string): boolean {
+  if (head.length < BPUB_HEADER_PREFIX_SIZE * 2) {
+    return false;
+  }
+  const version = parseInt(head.slice(8, 10), 16);
+  if (head.startsWith('42505542')) { // ASCII BPUB
+    return version === 1;
+  }
+  // Versions 4 and 5 have a 44-byte body header and a 64-bit uncompressed size.
+  // A block-sized stream cannot inflate enough to set the high 32 bits.
+  const bodyLength = parseInt(head.slice(0, 8), 16);
+  return (version === 4 || version === 5)
+    && bodyLength >= 44 && bodyLength <= BPUB_MAX_STREAM_SIZE
+    && head.slice(12, 20) === '00000000';
+}
+
+function hasBpubHeader(heads: string[]): boolean {
+  // Empty heads are omitted by the caller, so each opening reads at most ten fragments.
+  for (let start = 0; start < heads.length; start++) {
+    let head = '';
+    for (let i = start; i < heads.length && head.length < BPUB_HEADER_PREFIX_SIZE * 2; i++) {
+      head += heads[i];
+    }
+    if (isBpubHeader(head)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Checks BPUB streams grouped by control key, in input and script order. */
+export function hasBpubAnchors(scripts: { script: string, signatures: number }[]): boolean {
+  const groups = new Map<string, { heads: string[], compressedHeads: string[], wide: number }>();
+  for (const { script, signatures } of scripts) {
+    for (const anchor of bpubMultisigs(script)) {
+      let group = groups.get(anchor.controlKey);
+      if (!group) {
+        group = { heads: [], compressedHeads: [], wide: 0 };
+        groups.set(anchor.controlKey, group);
+      }
+      if (anchor.head) {
+        group.heads.push(anchor.head);
+        if (anchor.compressedKeys) {
+          group.compressedHeads.push(anchor.head);
+        }
+      }
+      if (signatures <= 1) {
+        group.wide += anchor.wideKeys;
+      }
+    }
+  }
+  for (const group of groups.values()) {
+    if (group.wide > MAX_UNPROVEN_PUBKEYS || hasBpubHeader(group.heads) || hasBpubHeader(group.compressedHeads)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** the number of signature-shaped items (DER plus sighash byte, or BIP340) a spend supplies, script last */
+export function countSignatures(stack: string[]): number {
+  return stack.slice(0, -1).filter(item => item.length >= 128 && item.length <= 146).length;
+}
+
+/**
+ * A phrase some miners on this chain put in their coinbase, B2Pool among them.
+ *
+ * It is not required by consensus, and names nobody, so it is never taken for a tag.
+ */
+export const COINBASE_HEADLINE = '8-30 NYPost Deride And Conquer';
+
+/**
+ * The name to show for a block: the matched pool, or failing that whatever the
+ * miner called itself in the coinbase.
+ *
+ * Only fills in for the unknown pool, so a real pool match always wins and keeps
+ * its canonical name and icon.
+ *
+ * The block's pool_id is untouched, and still points at the unknown pool. That is
+ * deliberate: pool statistics group by id, and a self-declared tag is not a pool
+ * identity. Anyone counting hashrate share still sees these as unattributed, while
+ * anyone reading the block list sees who mined it.
+ */
+export function displayMinerName(poolName: string, coinbaseRaw: string | undefined): string {
+  if (poolName !== 'Unknown' || !coinbaseRaw) {
+    return poolName;
+  }
+  return parseCoinbaseMinerTag(coinbaseRaw, COINBASE_HEADLINE) ?? poolName;
+}
+
+/**
+ * The miner's self-declared tag from a coinbase, for when no known pool matches.
+ *
+ * Blocks are attributed by matching the coinbase against a curated list of pools.
+ * That list is a canonicalisation aid: it maps the many tags and payout addresses
+ * of one pool onto a single identity, and supplies an icon. It is not where the
+ * identity comes from. The coinbase carries it, which is why parseDATUMTemplateCreator
+ * above can read miner names straight out of one.
+ *
+ * On a chain whose miners are mostly solo and self-named, the curated list matches
+ * nothing and every block reads "Unknown" while the coinbase plainly says who mined
+ * it. Observed on BLAKE2b mainnet: Knots, PyBLOCK-LOTTO-BLAKE2b, PlebMiner,
+ * ghost_of_nobody, Mustard Seed, MIISSBLUEE.
+ *
+ * A field containing `headline` is skipped: it is shared by many miners and
+ * identifies none of them.
+ *
+ * Returns null when nothing readable is left, so the caller keeps saying Unknown
+ * rather than showing punctuation.
+ */
+export function parseCoinbaseMinerTag(coinbaseRaw: string, headline?: string): string | null {
+  if (!coinbaseRaw || coinbaseRaw.length < 4) {
+    return null;
+  }
+  const bytes: number[] = [];
+  for (let c = 0; c < coinbaseRaw.length; c += 2) {
+    bytes.push(parseInt(coinbaseRaw.slice(c, c + 2), 16));
+  }
+
+  // Read the pushes that follow the BIP34 height push.
+  const pushes: number[][] = [];
+  for (let pc = 1 + bytes[0]; pc < bytes.length;) {
+    const opcode = bytes[pc++];
+    let size = 0;
+    if (opcode < 0x4c) {
+      size = opcode;
+    } else if (opcode === 0x4c) {
+      size = bytes[pc++];
+    } else if (opcode === 0x4d) {
+      size = bytes[pc] + bytes[pc + 1] * 256;
+      pc += 2;
+    } else {
+      continue; // not a push
+    }
+    pushes.push(bytes.slice(pc, pc + size));
+    pc += size;
+  }
+
+  // The tag is usually the first push, often holding more than one field separated
+  // by a non-printable byte, and sometimes binary extranonce data too. Split it on
+  // any run of bytes outside printable ASCII, so stray high bytes never pass for
+  // letters. Some pools leave that push empty and put their tag in a later one
+  // (B2Pool: /mined on B2Pool.io/), so later pushes count too, but only when they
+  // are wholly printable, as random extranonce bytes often hold a printable pair.
+  const isPrintable = (b: number): boolean => b >= 0x20 && b <= 0x7e;
+  const candidates: string[] = [];
+  pushes.forEach((push, i) => {
+    if (i === 0) {
+      candidates.push(...String.fromCharCode(...push).split(/[^\x20-\x7e]+/));
+    } else if (push.length >= 3 && push.every(isPrintable)) {
+      candidates.push(String.fromCharCode(...push));
+    }
+  });
+
+  const normalizedHeadline = headline ? headline.trim().toLowerCase() : null;
+  for (const field of candidates) {
+    if (normalizedHeadline && field.toLowerCase().includes(normalizedHeadline)) {
+      continue;
+    }
+    // A pool prefixes its tag with a slash by convention (/AntPool/); a solo miner
+    // usually does not. Either way the slashes are punctuation, not part of a name.
+    const name = field.replace(/^\/+|\/+$/g, '').trim();
+    // Two characters of something printable, or it is extranonce noise that
+    // happened to fall in the ASCII range.
+    if (name.length >= 2 && /[a-zA-Z0-9]/.test(name)) {
+      return name.length > 40 ? name.slice(0, 40) : name;
+    }
+  }
+  return null;
+}
+
+/** Extracts miner names from a DATUM coinbase transaction */
+export function parseDATUMTemplateCreator(coinbaseRaw: string): string[] | null {
+  const bytes: number[] = [];
+  for (let c = 0; c < coinbaseRaw.length; c += 2) {
+      bytes.push(parseInt(coinbaseRaw.slice(c, c + 2), 16));
+  }
+
+  // Skip block height
+  let tagLengthByte = 1 + bytes[0];
+
+  let tagsLength = bytes[tagLengthByte];
+  if (tagsLength == 0x4c) {
+    tagLengthByte += 1;
+    tagsLength = bytes[tagLengthByte];
+  }
+
+  const tagStart = tagLengthByte + 1;
+  const tags = bytes.slice(tagStart, tagStart + tagsLength);
+  let tagString = String.fromCharCode(...tags);
+  tagString = tagString.replace('\x00', '');
+
+  return tagString.split('\x0f').map((name) => name.replace(/[^a-zA-Z0-9 ]/g, ''));
+}

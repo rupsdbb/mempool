@@ -1,0 +1,60 @@
+.sig {
+	cursor: pointer;
+	
+
+	// the UNIFIED opt-in doesn't change which inputs & outputs are signed,
+	// so opted-in flags share the color of their base type
+	&.sighash-0 {
+		--sigColor: var(--green);
+	}
+	&.sighash-1, &.sighash-33 {
+		--sigColor: var(--green);
+	}
+	&.sighash-2, &.sighash-34 {
+		--sigColor: gold;
+	}
+	&.sighash-3, &.sighash-35 {
+		--sigColor: cornflowerblue;
+	}
+	&.sighash-129, &.sighash-161 {
+		--sigColor: darkviolet;
+	}
+	&.sighash-130, &.sighash-162 {
+		--sigColor: darkorange;
+	}
+	&.sighash-131, &.sighash-163 {
+		--sigColor: var(--pink);
+	}
+	&.sig-no-lock {
+		--sigColor: var(--red);
+	}
+	color: var(--sigColor);
+
+	&:hover, &.hovered {
+		color: color-mix(in srgb, var(--sigColor) 60%, white);
+	}
+
+	::ng-deep svg path {
+		pointer-events: auto;
+	}
+}
+
+.sig-key {
+	position: absolute;
+	top: 0;
+	left: 0;
+	transition: transform 0.2s ease;
+	pointer-events: none;
+
+	&.sig-inline {
+		position: relative;
+		pointer-events: auto;
+    margin-left: 4px;
+		margin-right: -4px;
+	}
+}
+
+.script {
+	margin-left: 4px;
+	margin-right: -4px;
+}
