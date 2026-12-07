@@ -1,3 +1,8 @@
+# Unreleased
+
+* Footer: the xbt.live credit moved onto the version line ("v3.3.2 [commit] · Prices:
+  xbt.live") instead of a line of its own.
+
 # 3.3.2-blake2b.1 (Dec 08 2026)
 
 First release of this repository as it is now: mempool v3.3.2 for the Bitcoin Knots chain
