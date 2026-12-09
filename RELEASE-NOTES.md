@@ -1,7 +1,8 @@
 # Unreleased
 
-* Footer: the xbt.live credit moved onto the version line ("v3.3.2 [commit] · Prices:
-  xbt.live") instead of a line of its own.
+* Footer: the xbt.live credit is xbt.live's icon (the Bitcoin logo) in the row of social links,
+  linking to xbt.live (tooltip "Prices: xbt.live"); the bottom line shows only the version and
+  commit ("v3.3.2 [commit]").
 
 # 3.3.2-blake2b.1 (Dec 08 2026)
 
