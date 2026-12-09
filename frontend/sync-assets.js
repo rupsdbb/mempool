@@ -57,20 +57,87 @@ const loadConfig = () => {
 
 const configContent = loadConfig();
 
+// A connection that stays silent this long is given up and retried: a stalled
+// download would otherwise hang the build forever.
+const STALL_TIMEOUT_MS = 30000;
+const ATTEMPTS = 4;
+
+// Utility: retry an async operation a few times, waiting a little longer each time
+const withRetries = async (what, operation) => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await operation();
+    } catch (e) {
+      if (attempt >= ATTEMPTS) throw e;
+      console.log(`${LOG_TAG} \t\t${what}: ${e instanceof Error ? e.message : e}; retrying (${attempt + 1}/${ATTEMPTS})`);
+      await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
+    }
+  }
+};
+
 // Utility: Make HTTPS request
-const httpsRequest = (options) => {
+const httpsRequestOnce = (options) => {
   return new Promise((resolve, reject) => {
-    https.get(options, (response) => {
+    const request = https.get(options, (response) => {
       const chunks = [];
 
       response.on('data', (chunk) => chunks.push(chunk));
       response.on('end', () => resolve(Buffer.concat(chunks)));
       response.on('error', reject);
-    }).on('error', reject);
+    });
+    request.setTimeout(STALL_TIMEOUT_MS, () => request.destroy(new Error(`no data for ${STALL_TIMEOUT_MS / 1000}s`)));
+    request.on('error', reject);
   });
 };
 
+const httpsRequest = (options) => withRetries(`${options.hostname || ''}${options.path || ''}`, () => httpsRequestOnce(options));
+
 // Utility: Download file
+const downloadFileOnce = (filePath, url) => {
+  // Written to a .part file first, so an interrupted download never leaves a cut-off file behind.
+  const partPath = `${filePath}.part`;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let writeStream = null;
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      if (writeStream) writeStream.destroy();
+      fsSync.rmSync(partPath, { force: true });
+      reject(err);
+    };
+
+    const request = https.get(url, (response) => {
+      if (response.statusCode < 200 || response.statusCode > 299) {
+        response.resume();
+        fail(new Error(`HTTP Error ${response.statusCode} while fetching '${filePath}'`));
+        return;
+      }
+
+      writeStream = fsSync.createWriteStream(partPath);
+      response.on('error', fail);
+      writeStream.on('error', fail);
+      writeStream.on('finish', () => {
+        if (settled) return;
+        try {
+          fsSync.renameSync(partPath, filePath);
+        } catch (e) {
+          fail(e);
+          return;
+        }
+        settled = true;
+        if (config.verbose) {
+          console.log(`${LOG_TAG} \tFinished downloading ${url} to ${filePath}`);
+        }
+        resolve();
+      });
+      response.pipe(writeStream);
+    });
+    request.setTimeout(STALL_TIMEOUT_MS, () => request.destroy(new Error(`no data for ${STALL_TIMEOUT_MS / 1000}s`)));
+    request.on('error', fail);
+  });
+};
+
 const downloadFile = (filePath, url) => {
   if (!filePath || !url) {
     if (config.verbose) {
@@ -79,26 +146,7 @@ const downloadFile = (filePath, url) => {
     return Promise.resolve();
   }
 
-  return new Promise((resolve, reject) => {
-    https.get(url, (response) => {
-      if (response.statusCode < 200 || response.statusCode > 299) {
-        reject(new Error(`HTTP Error ${response.statusCode} while fetching '${filePath}'`));
-        return;
-      }
-
-      const writeStream = fsSync.createWriteStream(filePath);
-      response.pipe(writeStream);
-
-      writeStream.on('finish', () => {
-        if (config.verbose) {
-          console.log(`${LOG_TAG} \tFinished downloading ${url} to ${filePath}`);
-        }
-        resolve();
-      });
-
-      writeStream.on('error', reject);
-    }).on('error', reject);
-  });
+  return withRetries(path.basename(filePath), () => downloadFileOnce(filePath, url));
 };
 
 // Utility: Get local file hash (Git blob format)

@@ -3,6 +3,9 @@
 * Footer: the xbt.live credit is xbt.live's icon (the Bitcoin logo) in the row of social links,
   linking to xbt.live (tooltip "Prices: xbt.live"); the bottom line shows only the version and
   commit ("v3.3.2 [commit]").
+* Frontend build: `sync-assets.js` gives up on a download that sends nothing for 30 seconds and
+  tries it again (four attempts), instead of waiting forever; files are written under a `.part`
+  name until complete, so a cut-off download never stays behind.
 
 # 3.3.2-blake2b.1 (Dec 08 2026)
 
