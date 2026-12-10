@@ -1,0 +1,51 @@
+name: Frontend
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# One run per branch. Superseding a run is right while work is in progress, but
+# not on main, where each run is the record of what the default branch builds.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  frontend:
+    name: Lint and build
+    runs-on: ubuntu-latest
+    # The production build compiles every locale, so this is slower than the
+    # backend's; the limit only bounds a hang.
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744 # v3
+
+      - name: Setup Node (version from .nvmrc)
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install npm 11.12.0
+        run: npm install -g npm@11.12.0
+
+      - name: Install
+        run: npm ci
+        working-directory: frontend
+
+      - name: Lint
+        run: npm run lint
+        working-directory: frontend
+
+      - name: Build
+        # The build ends in sync-assets, which downloads mining pool logos and the
+        # promo video from api.github.com. GITHUB_TOKEN lifts the anonymous rate
+        # limit from 60 to 1000 requests an hour, which is what makes this step
+        # dependable rather than occasionally rate-limited.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run build
+        working-directory: frontend

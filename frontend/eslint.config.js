@@ -28,6 +28,8 @@ export default [
         __filename: 'readonly',
         Buffer: 'readonly',
         console: 'readonly',
+        setTimeout: 'readonly',
+        URL: 'readonly',
         InitWally: 'readonly',
         document: 'readonly',
         window: 'readonly',

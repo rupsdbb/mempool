@@ -7,10 +7,19 @@ on:
 permissions:
   contents: read
 
+# One run per branch. Superseding a run is right while work is in progress, but
+# not on main, where each run is the record of what the default branch builds.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   backend:
     name: Lint, unit tests and build
     runs-on: ubuntu-latest
+    # Runs take about 90 seconds; this only bounds a hang, which would otherwise
+    # hold a runner for GitHub's six-hour default.
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744 # v3
